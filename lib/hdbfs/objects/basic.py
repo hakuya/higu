@@ -810,11 +810,16 @@ class Obj( SessionObject ):
 
         assert parent.obj.get_type() != model.ObjectType.ALBUM_CLOSED
 
-        rel = self.session.model.query( model.Relation ) \
+        rels = self.session.model.query( model.Relation ) \
                 .filter( model.Relation.parent_id == parent.obj.object_id ) \
-                .filter( model.Relation.child_id == self.obj.object_id ).first()
+                .filter( model.Relation.child_id == self.obj.object_id )
 
-        if( rel is not None ):
+        # Repeated entries are intentional in formal albums and imports.
+        # Elsewhere, e.g. tags, clear any extra copies of the same link.
+        if( model.is_poly_linking_permitted( parent.get_type(), self.get_type() ) ):
+            rels = rels.limit( 1 )
+
+        for rel in rels:
             self.session.model.delete( rel )
 
             if( self.obj.get_type() == model.ObjectType.DUPLICATE

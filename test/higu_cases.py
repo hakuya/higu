@@ -563,6 +563,61 @@ class HiguLibCases( testutil.TestCase ):
             self.assertEqual( files[0].get_id(), obj.get_id(),
                     'Incorrect file returned' )
 
+    def test_unassign_repeated_tag( self ):
+
+        red = self._load_data( self.red )
+        blue = self._load_data( self.blue )
+
+        with hdbfs.Database() as h:
+            h.enable_write_access()
+
+            ro = h.register_file( red, False )
+            bo = h.register_file( blue, False )
+            tag = h.make_tag( 'colour' )
+            other = h.make_tag( 'red' )
+            ro.assign( other )
+            bo.assign( tag )
+            red_id = ro.get_id()
+            blue_id = bo.get_id()
+
+            # Reproduce an inconsistent library. assign() normally prevents
+            # creating a second link to the same tag.
+            rel = hdbfs.model.Relation()
+            rel.parent_id = tag.get_id()
+            rel.child_id = red_id
+            rel.instance = 1
+            with h.transaction():
+                ro.assign( tag )
+                h.model.add( rel )
+
+        with hdbfs.Database() as h:
+            h.enable_write_access()
+            tag = h.get_tag( 'colour' )
+            links = h.model.query( hdbfs.model.Relation ).filter_by(
+                    parent_id = tag.get_id(), child_id = red_id )
+            self.assertEqual( links.count(), 2 )
+            h.get_object_by_id( red_id ).unassign( tag )
+
+        with hdbfs.Database() as h:
+            ro = h.get_object_by_id( red_id )
+            self.assertEqual( ro.get_tags(), [h.get_tag( 'red' )] )
+            self.assertEqual( h.get_tag( 'colour' ).get_files(),
+                    [h.get_object_by_id( blue_id )] )
+
+    def test_unassign_one_formal_album_entry( self ):
+
+        red = self._load_data( self.red )
+
+        with hdbfs.Database() as h:
+            h.enable_write_access()
+            alb = h.create_album()
+            alb.make_formal_album()
+            ro = h.register_file( red, False )
+            ro.assign( alb, order = 0 )
+            ro.assign( alb, order = 1 )
+            ro.unassign( alb )
+            self.assertEqual( alb.get_files(), [ro] )
+
     def test_file_has_tag( self ):
 
         black = self._load_data( self.black )
